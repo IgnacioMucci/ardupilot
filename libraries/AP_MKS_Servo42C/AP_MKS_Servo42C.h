@@ -3,8 +3,6 @@
 #include <AP_HAL/AP_HAL.h>
 #include <AP_SerialManager/AP_SerialManager.h>
 #include <stdint.h>
-#include <stdint.h>
-#include <math.h>
 #include <AP_Math/AP_Math.h>
 
 // Low-level driver for the MKS SERVO42C V1.1 UART protocol.
@@ -16,7 +14,7 @@ public:
     AP_MKS_Servo42C() = default;
 
     // Find the UART configured with SERIALx_PROTOCOL = 51 (MKS Servo42C).
-    // The serial manager opens/configures the UART using SERIALx_BAUD.
+    // The UART is opened by the driver thread at SERIALx_BAUD.
     bool init(AP_SerialManager &serial_manager, uint8_t instance);
     bool is_initialized() const { return _uart != nullptr; }
 
@@ -56,6 +54,7 @@ private:
     AP_HAL::UARTDriver *_uart = nullptr;
     uint8_t _address = DEFAULT_ADDRESS;
     uint8_t _instance;
+    uint32_t _baudrate;
 
     uint32_t _pulses_per_rev = 3200;
 
@@ -67,6 +66,7 @@ private:
                   uint8_t *response,
                   uint8_t response_length);
 
+    bool wait_bytes(uint16_t n);
     static uint8_t checksum(const uint8_t *bytes, uint8_t length);
     static uint16_t decode_u16_be(const uint8_t *bytes);
     static uint32_t decode_u32_be(const uint8_t *bytes);

@@ -4,7 +4,6 @@
 #include <GCS_MAVLink/GCS.h>
 #include <stdint.h>
 
-
 extern const AP_HAL::HAL &hal;
 
 bool AP_MKS_Servo42C::init(AP_SerialManager &serial_manager, uint8_t instance)
@@ -14,6 +13,7 @@ bool AP_MKS_Servo42C::init(AP_SerialManager &serial_manager, uint8_t instance)
         return false;
     }
     _instance = instance;
+    _baudrate = serial_manager.find_baudrate(AP_SerialManager::SerialProtocol_MKS_Servo42C, instance);
 
     char name[16];
     hal.util->snprintf(name, sizeof(name), "mks42c%u", (unsigned)instance);
@@ -24,18 +24,23 @@ bool AP_MKS_Servo42C::init(AP_SerialManager &serial_manager, uint8_t instance)
 
 void AP_MKS_Servo42C::thread_main()
 {
+    // The UART must be opened from this thread: on ChibiOS only the thread
+    // that called begin() can read from it.
+    _uart->begin(_baudrate);
+    _uart->set_flow_control(AP_HAL::UARTDriver::FLOW_CONTROL_DISABLE);
+
     while (!hal.scheduler->is_system_initialized()) {
         hal.scheduler->delay(100);
     }
     while (true) {
         hal.scheduler->delay(1000);
 
-        // --- PRUEBA TEMPORAL: leer el encoder una vez por segundo ---
+        // Connection test: read the encoder once per second
         uint16_t enc;
         if (read_encoder(enc)) {
-            GCS_SEND_TEXT(MAV_SEVERITY_INFO, "MKS%u enc=%u", (unsigned)_instance, (unsigned)enc);
+            GCS_SEND_TEXT(MAV_SEVERITY_INFO, "MKS%u enc=%u", (unsigned)(_instance + 1), (unsigned)enc);
         } else {
-            GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "MKS%u sin respuesta", (unsigned)_instance);
+            GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "MKS%u sin respuesta", (unsigned)(_instance + 1));
         }
     }
 }
@@ -98,7 +103,7 @@ bool AP_MKS_Servo42C::transact(uint8_t command,
         return false;
     }
 
-    if (!_uart->wait_timeout(response_length, RESPONSE_TIMEOUT_MS)) {
+    if (!wait_bytes(response_length)) {
         return false;
     }
 
@@ -117,6 +122,19 @@ bool AP_MKS_Servo42C::transact(uint8_t command,
         return false;
     }
 
+    return true;
+}
+
+// Poll for n bytes; wait_timeout() is not implemented on every HAL (e.g. SITL)
+bool AP_MKS_Servo42C::wait_bytes(uint16_t n)
+{
+    const uint32_t t0 = AP_HAL::millis();
+    while (_uart->available() < n) {
+        if (AP_HAL::millis() - t0 >= RESPONSE_TIMEOUT_MS) {
+            return false;
+        }
+        hal.scheduler->delay_microseconds(500);
+    }
     return true;
 }
 
@@ -195,11 +213,12 @@ bool AP_MKS_Servo42C::move_pulses(uint32_t pulses, uint8_t speed, bool reverse)
 
 bool AP_MKS_Servo42C::read_encoder(uint16_t &value)
 {
-    uint8_t data[6] = {};
+    // Reply: address + uint16 + checksum
+    uint8_t data[2] = {};
     if (!read_data(0x30, data, sizeof(data))) {
         return false;
     }
-    value = decode_u16_be(&data[4]);
+    value = decode_u16_be(data);
     return true;
 }
 
