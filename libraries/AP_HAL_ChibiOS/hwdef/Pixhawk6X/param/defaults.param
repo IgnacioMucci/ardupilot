@@ -1,0 +1,23 @@
+# Parámetros por defecto del barco para Pixhawk 6X.
+# Se embeben en el firmware y se aplican a todo parámetro que no tenga un valor guardado.
+# Ubicación: libraries/AP_HAL_ChibiOS/hwdef/Pixhawk6X/defaults.parm
+
+# --- TELEM2: MKS SERVO42C ---
+SERIAL2_PROTOCOL 51
+SERIAL2_BAUD     38          # 38400; con el 42C real, igual al UartBaud del driver
+
+# --- Ethernet: MAVLink a la companion (MAVROS) ---
+NET_ENABLE       1
+NET_DHCP         0           # IP fija
+NET_IPADDR0      192
+NET_IPADDR1      168
+NET_IPADDR2      13
+NET_IPADDR3      14
+NET_NETMASK      24
+NET_GWADDR0      192
+NET_GWADDR1      168
+NET_GWADDR2      13
+NET_GWADDR3      1
+NET_P1_TYPE      2           # UDP server: la Pixhawk escucha y MAVROS inicia la conexión
+NET_P1_PORT      14551
+NET_P1_PROTOCOL  2           # MAVLink2
